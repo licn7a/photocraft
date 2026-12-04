@@ -580,6 +580,7 @@ mod customize;
 mod files;
 #[cfg(test)]
 mod menus_hideable_tests;
+pub mod save_formats;
 mod saved;
 mod shortcuts;
 mod store;
@@ -933,6 +934,7 @@ pub struct Cursors {
     pub painting: PaintingCursor,
     pub show_crosshair_in_brush_tip: bool,
     pub show_only_crosshair_while_painting: bool,
+    pub no_cursor_while_painting: bool,
     pub other: OtherCursor,
     /// Brush preview (HUD) colour.
     pub brush_preview_color: String,
@@ -944,6 +946,7 @@ impl Default for Cursors {
             painting: PaintingCursor::NormalTip,
             show_crosshair_in_brush_tip: false,
             show_only_crosshair_while_painting: false,
+            no_cursor_while_painting: false,
             other: OtherCursor::Standard,
             brush_preview_color: "#ff0000".into(),
         }
@@ -1702,6 +1705,8 @@ pub struct Preferences {
     pub shortcut_set: String,
     pub menus: MenuCustomization,
     pub toolbar: ToolbarCustomization,
+    /// Edit > Customize Save Dialog File Formats, in the user's order in each list.
+    pub save_formats: save_formats::SaveFormats,
     /// Edit › Check Spelling: words added to the dictionary ("Add").
     pub user_dictionary: Vec<String>,
     /// Saved layouts by name from before the framework's workspace set: read once, when the
@@ -1995,10 +2000,7 @@ impl Session {
     pub fn apply_prefs(&mut self) {
         self.scratch_runtime.get_or_insert_with(crate::scratch::Runtime::default);
         let scratch = crate::scratch::Settings::of(self.prefs());
-        if self.scratch_applied.as_ref() != Some(&scratch) {
-            crate::scratch::configure(&scratch);
-            self.scratch_applied = Some(scratch);
-        }
+        crate::scratch::configure(&scratch);
         self.scratch_epoch = photocraft_raster::spill::epoch();
         let n = self.prefs().performance.history_states.max(1) as usize;
         let bytes = self.prefs().performance.history_cap_bytes();
