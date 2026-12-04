@@ -60,6 +60,11 @@ mkdir -p "$WORK/$NAME/app"
 cp -R "$BOOT/." "$WORK/$NAME/"
 # The boot module imports the app's glue by this name (it can't know Trunk's content hash).
 cp "$GLUE" "$WORK/$NAME/app/photocraft-web.js"
+# The app's glue imports ./snippets/<crate>/inline*.js relative to itself, so the app's own
+# snippets belong beside it: left at the site root the import 404s and the page never starts.
+if [[ -d "$ROOT/dist/web/snippets" ]]; then
+  cp -R "$ROOT/dist/web/snippets" "$WORK/$NAME/app/snippets"
+fi
 # The parts keep the content hash, so they can be cached forever. Their extension is one no
 # server knows: a server that recognised gzip might decode it or label it, and the page inflates
 # the parts itself.

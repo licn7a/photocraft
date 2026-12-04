@@ -30,6 +30,8 @@ mod indexed_presets;
 #[cfg(target_arch = "wasm32")]
 mod js_control;
 #[cfg(target_arch = "wasm32")]
+mod control_files;
+#[cfg(target_arch = "wasm32")]
 mod web;
 
 #[cfg(target_arch = "wasm32")]

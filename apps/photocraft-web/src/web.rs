@@ -104,6 +104,7 @@ pub fn start() {
                     let drag = listen_drag(&pen_target);
                     // [AGENCYOS] give the app the browser control channel (see js_control.rs).
                     let control_rx = crate::js_control::install();
+                    crate::control_files::install();
                     let mut app = PhotocraftApp::new(session, services(inbox.clone(), place_inbox.clone(), drag_pos_service(pen_target.clone(), drag)))
                         .with_control(control_rx);
                     if !preset_warnings.is_empty() {
@@ -550,6 +551,10 @@ fn services(inbox: Inbox, place_inbox: PlaceInbox, cursor_pos: photocraft_ui_egu
         write: Some(Box::new(|path: &str, bytes: &[u8]| download(path, bytes))),
         // A download may be cancelled and never reports back: it doesn't save the document.
         write_unconfirmed: true,
+        // [AGENCYOS] app.open/app.save in the browser: bytes in from the page, bytes out to it.
+        automation_read: Some(Box::new(crate::control_files::read)),
+        automation_write: Some(Box::new(crate::control_files::write)),
+        automation_authorize: Some(crate::control_files::authorize),
         encode_png: Some(Box::new(|w, h, rgba| {
             let img = Image::from_u8(w, h, ChannelLayout::Rgba, rgba.to_vec()).map_err(|e| e.to_string())?;
             photocraft_codecs::encode(&img, photocraft_codecs::Format::Png, &EncodeOptions::default()).map_err(|e| e.to_string())
