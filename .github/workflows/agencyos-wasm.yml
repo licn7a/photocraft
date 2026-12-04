@@ -1,0 +1,48 @@
+# AgencyOS modification (not part of upstream PhotoCraft)
+name: agencyos wasm shim
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [agencyos-shim/browser-control-transport]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TRUNK_VERSION: 0.21.14
+
+jobs:
+  build:
+    name: wasm build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check out craft-i18n
+        uses: storytold/craft-common-actions/actions/checkout-craft-i18n@main
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: agencyos-web
+      - name: Install trunk
+        run: |
+          curl --proto '=https' -fsSL "https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar -xz -C "$HOME/.cargo/bin" trunk
+          trunk --version
+      - name: Build and verify browser release
+        run: packaging/web/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: photocraft-web-shim
+          path: |
+            dist/release/photocraft-web-*.zip
+            target/web-package
+          if-no-files-found: error
+          retention-days: 7
