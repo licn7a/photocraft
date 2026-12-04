@@ -86,6 +86,13 @@ pub fn invoke(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str, params: Va
     {
         authorize(id, &params)?;
     }
+    // Ask before committing a pending Type box so cancelling the warning cannot add a history step.
+    if matches!(id, "image.mode.grayscale" | "image.mode.bits32")
+        && (params.is_null() || params.as_object().is_some_and(|object| object.is_empty()))
+        && let Some(prompt) = crate::dialogs::mode_change_vibrance::ask(app, id)
+    {
+        return prompt.map(dialog_reply);
+    }
     // A held Type box handle applies its box before any command that may read or edit the
     // document runs; a command that edits it first would make the drag's box stale and lose it.
     if !keeps_box_drag(id) {
@@ -423,6 +430,9 @@ pub(crate) fn invoke_unguarded(app: &mut PhotocraftApp, ctx: &egui::Context, id:
     if id == "layer.selectUnderCursor" {
         return select_layer_under_cursor(app, ctx);
     }
+    if let Some(up) = crate::move_hover::boundary_command(id) {
+        return boundary_step(app, ctx, &params, up);
+    }
     if let Some(result) = invoke_early_commands(app, ctx, id, &params) {
         return result;
     }
@@ -544,6 +554,19 @@ pub(crate) fn invoke_unguarded(app: &mut PhotocraftApp, ctx: &egui::Context, id:
         }
         // Select › Find Layers: the Layers panel's Name filter (#10884).
         "select.findLayers" => crate::layer_filter_ui::find::invoke(app, params),
+        "select.sky" if params.as_object().is_none_or(|o| o.is_empty()) => {
+            let result = app.run(id, params)?;
+            let no_sky = tl!("No sky was detected");
+            match result.get("changed").and_then(Value::as_bool) {
+                Some(false) => {
+                    app.ui.status = no_sky.into();
+                    app.ui.status_error = false;
+                }
+                Some(true) if app.ui.status == no_sky => app.ui.status.clear(),
+                _ => {}
+            }
+            Ok(result)
+        }
         // Photoshop's "Select and Mask…" is the engine's select.refineEdge.
         // Select › Color Range… from the menu: the dialog (with params: the engine directly).
         "select.colorRange" if params.as_object().is_none_or(|o| o.is_empty()) => crate::color_range_ui::open(app).map(dialog_reply),
@@ -568,7 +591,7 @@ pub(crate) fn invoke_unguarded(app: &mut PhotocraftApp, ctx: &egui::Context, id:
         "select.transformSelection" if params.as_object().is_none_or(|o| o.is_empty()) => {
             crate::transform_tool::begin_selection(app, ctx).map(|_| transform_reply(app))
         }
-        "edit.paste" if params.as_object().is_none_or(|o| o.is_empty()) => {
+        "edit.paste" if app.session.active().is_some() && params.as_object().is_none_or(|o| o.is_empty()) => {
             // Photoshop: paste in place when the copied area is visible, else centred in the view;
             // images from other apps are always centred.
             app.import_os_clipboard()?;
@@ -800,6 +823,9 @@ fn invoke_view_command(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str, p
                 return Err(crate::transform_tool::CAS_ONLY_SCALES.into());
             }
             if app.ui.transform.is_none() {
+                if let Some(prompt) = crate::dialogs::video_transform_prompt::before_begin(app, id)? {
+                    return Ok(dialog_reply(prompt));
+                }
                 crate::transform_tool::begin(app, ctx)?;
             }
             let now = ctx.input(|input| input.time);
@@ -810,9 +836,15 @@ fn invoke_view_command(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str, p
             Ok(transform_reply(app))
         })()),
         "edit.freeTransformCopy" => Some(crate::transform_tool::begin_copy(app, ctx).map(|_| transform_reply(app))),
-        "edit.transform.warp" | "layer.smartObjects.warp" if params.as_object().is_none_or(|object| object.is_empty()) => {
-            Some(crate::transform_tool::begin_warp(app, ctx).map(|_| transform_reply(app)))
-        }
+        "edit.transform.warp" | "layer.smartObjects.warp" if params.as_object().is_none_or(|object| object.is_empty()) => Some((|| {
+            if id == "edit.transform.warp"
+                && let Some(prompt) = crate::dialogs::video_transform_prompt::before_begin(app, id)?
+            {
+                return Ok(dialog_reply(prompt));
+            }
+            crate::transform_tool::begin_warp(app, ctx)?;
+            Ok(transform_reply(app))
+        })()),
         "edit.transform.splitWarpCrosswise"
         | "edit.transform.splitWarpHorizontally"
         | "edit.transform.splitWarpVertically"
@@ -950,6 +982,25 @@ fn select_layer_under_cursor(app: &mut PhotocraftApp, ctx: &egui::Context) -> Re
     Ok(picked)
 }
 
+/// Show Previous / Next Layer Boundary at the point the parameters name (`x`, `y`, document px),
+/// else at the pointer over the active canvas (#18432). A non-null `from` steps from that layer
+/// instead of the stored cycle.
+fn boundary_step(app: &mut PhotocraftApp, ctx: &egui::Context, params: &Value, up: bool) -> Result<Value, String> {
+    let from = match params.get("from") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(photocraft_doc::LayerId(v.as_u64().ok_or_else(|| "`from` must be a layer id".to_string())?)),
+    };
+    let given = params.get("x").and_then(Value::as_f64).zip(params.get("y").and_then(Value::as_f64));
+    let at = given.map(|(x, y)| [x, y]).or_else(|| {
+        let pointer = ctx.pointer_hover_pos()?;
+        crate::canvas::document_display::doc_point_at(app, pointer).map(|p| [p.x, p.y])
+    });
+    crate::move_hover::step(app, at, from, up)
+}
+
+#[cfg(test)]
+#[path = "select_sky_status_tests.rs"]
+mod select_sky_status_tests;
 #[cfg(test)]
 #[path = "view_show_grid_extras_off_tests.rs"]
 mod view_show_grid_extras_off_tests;
