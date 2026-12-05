@@ -169,6 +169,11 @@ fn render_start_rail(app: &mut PhotocraftApp, ui: &mut egui::Ui, rail_w: f32) {
     let spacer = (avail_h - bottom_h - 20.0).max(24.0);
     ui.add_space(spacer);
 
+    // [AGENCYOS] No upstream community links in this build (links::AGENCYOS_BUILD).
+    if crate::links::AGENCYOS_BUILD {
+        return;
+    }
+
     let (b_sep_rect, _) = ui.allocate_exact_size(egui::vec2(sep_w, 1.0), Sense::hover());
     ui.painter().line_segment([b_sep_rect.min, egui::pos2(b_sep_rect.max.x, b_sep_rect.min.y)], egui::Stroke::new(1.0, t.separator));
 

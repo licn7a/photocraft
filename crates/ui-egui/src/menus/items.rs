@@ -241,6 +241,8 @@ pub fn menu_items(app: &PhotocraftApp) -> Vec<MenuItem> {
         item.label = "Release Clipping Mask".into();
         item.enabled = is_enabled(app, &item.id);
     }
+    // [AGENCYOS] This build shows no upstream Website/Discord/GitHub entries (links::AGENCYOS_BUILD).
+    items.retain(|i| !crate::links::hides(&i.id));
     items
 }
 

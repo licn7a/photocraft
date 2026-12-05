@@ -17,6 +17,20 @@ pub const ISSUES: &str = "https://github.com/storytold/photocraft/issues";
 pub const COMMANDS: &[(&str, &str)] =
     &[("help.discord", DISCORD), ("help.website", APP_PAGE), ("help.artcraftWebsite", ARTCRAFT_WEBSITE), ("help.github", GITHUB), ("help.reportIssue", ISSUES)];
 
+/// [AGENCYOS] This build is served inside AgencyOS. The upstream project's Website, Discord and
+/// GitHub links are not part of that product, so the Help menu, the start screen's rail and the
+/// About dialog leave them out. The URLs above stay: they are the attribution, and the desktop
+/// builds still open them.
+pub const AGENCYOS_BUILD: bool = true;
+
+/// The Help-menu ids that open an upstream site.
+pub const UPSTREAM_LINK_IDS: [&str; 5] = ["help.discord", "help.website", "help.artcraftWebsite", "help.github", "help.reportIssue"];
+
+/// Does this build hide `id`? True only in an AgencyOS build, and only for the upstream links.
+pub fn hides(id: &str) -> bool {
+    AGENCYOS_BUILD && UPSTREAM_LINK_IDS.contains(&id)
+}
+
 pub fn url_for(id: &str) -> Option<&'static str> {
     COMMANDS.iter().find(|c| c.0 == id).map(|c| c.1)
 }
@@ -103,20 +117,25 @@ mod tests {
     fn help_menu_lists_links_then_separator_then_system_info_and_about() {
         let app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
         let help: Vec<String> = crate::menus::menu_items(&app).into_iter().filter(|i| i.path == ["Help"]).map(|i| i.id).collect();
-        assert_eq!(
-            help,
-            [
-                "help.discord",
-                "help.website",
-                "help.artcraftWebsite",
-                "help.github",
-                "help.reportIssue",
-                "help.checkForUpdates",
-                "---",
-                "help.systemInfo",
-                "help.about"
-            ]
-        );
+        if AGENCYOS_BUILD {
+            // [AGENCYOS] The upstream Website/Discord/GitHub entries are not part of this build.
+            assert_eq!(help, ["help.checkForUpdates", "---", "help.systemInfo", "help.about"]);
+        } else {
+            assert_eq!(
+                help,
+                [
+                    "help.discord",
+                    "help.website",
+                    "help.artcraftWebsite",
+                    "help.github",
+                    "help.reportIssue",
+                    "help.checkForUpdates",
+                    "---",
+                    "help.systemInfo",
+                    "help.about"
+                ]
+            );
+        }
         for (id, _) in COMMANDS {
             assert!(crate::menus::is_live(id) && crate::menus::is_enabled(&app, id), "{id}");
         }
